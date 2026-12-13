@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>校園網路盤點報告</title>
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --primary:#2563eb; --bad:#dc2626; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --line:#334155; } input { background:#0f172a; color:var(--text); } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; background:var(--bg); color:var(--text); }
+  .hidden { display:none !important; }
+  .login { max-width:380px; margin:10vh auto 0; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
+  h1 { text-align:center; font-size:22px; margin:0 0 16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input { width:100%; padding:9px 10px; margin-bottom:12px; border:1px solid var(--line); border-radius:6px; font-size:15px; font-family:inherit; }
+  button { font-family:inherit; font-size:14px; padding:8px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); cursor:pointer; }
+  button.primary { width:100%; background:var(--primary); border-color:var(--primary); color:#fff; }
+  button:disabled { opacity:.5; }
+  .msg { font-size:13px; margin-top:10px; min-height:18px; color:var(--bad); }
+  #appView { display:flex; flex-direction:column; height:100vh; height:100dvh; }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:8px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; }
+  header b { flex:1; font-size:16px; }
+  header a { color:var(--primary); }
+  iframe { flex:1; width:100%; border:0; background:#fff; }
+</style>
+</head>
+<body>
+
+<div id="authView" class="login hidden">
+  <h1>校園網路盤點報告</h1>
+  <form id="authForm">
+    <label for="aEmail">Email</label><input id="aEmail" type="email" required autocomplete="email">
+    <label for="aPw">密碼</label><input id="aPw" type="password" required autocomplete="current-password">
+    <button class="primary" id="authBtn">登入</button>
+    <div class="msg" id="authMsg"></div>
+  </form>
+</div>
+
+<div id="appView" class="hidden">
+  <header>
+    <b>校園網路盤點報告</b>
+    <span id="files"></span>
+    <span id="who"></span>
+    <button id="logoutBtn">登出</button>
+  </header>
+  <div class="msg" id="appMsg" style="padding:0 16px"></div>
+  <iframe id="report" title="報告內容"></iframe>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+  // publishable key 可公開;實際權限由 Supabase 的私有儲存區 RLS 控制
+  const db = supabase.createClient('https://yhdqsqnbjqznrjcpoeei.supabase.co', 'sb_publishable_rVeSI1olnmwCet3IIwgMOg_NInzHB0l',
+    { auth: { storageKey: 'sb-ntsu-net' } }); // 與請購系統分開保存登入狀態
+  const BUCKET = 'ntsu-net';
+  const $ = id => document.getElementById(id);
+  // [儲存區檔名, 報告中引用的檔名, 是否下載]
+  const FILES = [
+    ['report.docx', '國立體大校園網路及設備建置現況暨改善建議報告.docx', true],
+    ['devices.ods', '附件一網路設備表.ods', true],
+    ['topology.pdf', '附件三網路架構圖.pdf', false]
+  ];
+  let shownFor = null;
+
+  $('authForm').onsubmit = async e => {
+    e.preventDefault();
+    $('authBtn').disabled = true; $('authMsg').textContent = '';
+    const { error } = await db.auth.signInWithPassword({ email: $('aEmail').value.trim(), password: $('aPw').value });
+    if (error) $('authMsg').textContent = error.message === 'Invalid login credentials' ? '帳號或密碼錯誤' : error.message;
+    $('authBtn').disabled = false;
+  };
+
+  $('logoutBtn').onclick = async () => {
+    leave();
+    try { await db.auth.signOut({ scope: 'local' }); } catch (_) {}
+  };
+
+  db.auth.onAuthStateChange((_ev, session) => {
+    // 回呼內不可直接 await supabase 呼叫,用 setTimeout 避開死鎖
+    setTimeout(() => session ? enter(session.user) : leave(), 0);
+  });
+
+  function leave() {
+    shownFor = null;
+    $('report').srcdoc = ''; $('files').textContent = ''; $('appMsg').textContent = '';
+    $('appView').classList.add('hidden');
+    $('authView').classList.remove('hidden');
+    $('authForm').reset();
+  }
+
+  async function enter(user) {
+    if (shownFor === user.id) return;
+    shownFor = user.id;
+    $('who').textContent = user.email;
+    $('authView').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    $('appMsg').textContent = '載入中…';
+
+    const store = db.storage.from(BUCKET);
+    const { data: blob, error } = await store.download('report.html');
+    if (shownFor !== user.id) return;
+    if (error) { $('appMsg').textContent = '無法讀取報告:此帳號沒有權限,或檔案尚未上傳。'; return; }
+    let html = await blob.text();
+
+    for (const [key, name, download] of FILES) {
+      const { data } = await store.createSignedUrl(key, 3600, download ? { download: name } : undefined);
+      if (shownFor !== user.id) return;
+      if (!data) continue;
+      html = html.split(name).join(data.signedUrl);
+      // 上面的取代也會換到畫面上的檔名文字,換回來
+      html = html.split('>' + data.signedUrl).join('>' + name).split('「' + data.signedUrl).join('「' + name);
+      const a = document.createElement('a');
+      a.href = data.signedUrl; a.target = '_blank'; a.rel = 'noopener';
+      a.textContent = name.endsWith('.docx') ? 'Word 版' : name.endsWith('.ods') ? '設備表' : '架構圖';
+      $('files').append(a, ' ');
+    }
+    // 設定檔不上線
+    html = html.replace('href="網路設備設定檔/" target="_blank"', 'title="設定檔含敏感資訊,未提供線上下載"');
+    // srcdoc 內的 # 連結會導向外層網址,改為在框架內捲動
+    html += '<script>document.addEventListener("click",e=>{const a=e.target.closest(\'a[href^="#"]\');if(!a)return;e.preventDefault();document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({behavior:"smooth"})})<\/script>';
+    $('report').srcdoc = html;
+    $('appMsg').textContent = '';
+  }
+
+  db.auth.getSession().then(({ data }) => { if (!data.session) leave(); });
+</script>
+</body>
+</html>
