@@ -6,15 +6,14 @@
 <meta name="robots" content="noindex">
 <title>校園網路盤點報告</title>
 <style>
-  :root { --bg:#f4f6f9; --card:#fff; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --primary:#2563eb; --bad:#dc2626; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --line:#334155; } input { background:#0f172a; color:var(--text); } }
+  :root { color-scheme:dark; --bg:#0f172a; --card:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --line:#334155; --primary:#2563eb; --bad:#f87171; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; background:var(--bg); color:var(--text); }
   .hidden { display:none !important; }
   .login { max-width:380px; margin:10vh auto 0; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
   h1 { text-align:center; font-size:22px; margin:0 0 16px; }
   label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
-  input { width:100%; padding:9px 10px; margin-bottom:12px; border:1px solid var(--line); border-radius:6px; font-size:15px; font-family:inherit; }
+  input { width:100%; padding:9px 10px; margin-bottom:12px; border:1px solid var(--line); border-radius:6px; font-size:15px; font-family:inherit; background:var(--bg); color:var(--text); }
   button { font-family:inherit; font-size:14px; padding:8px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); cursor:pointer; }
   button.primary { width:100%; background:var(--primary); border-color:var(--primary); color:#fff; }
   button:disabled { opacity:.5; }
@@ -22,8 +21,8 @@
   #appView { display:flex; flex-direction:column; height:100vh; height:100dvh; }
   header { background:var(--card); border-bottom:1px solid var(--line); padding:8px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; }
   header b { flex:1; font-size:16px; }
-  header a { color:var(--primary); }
-  iframe { flex:1; width:100%; border:0; background:#fff; }
+  header a { color:#60a5fa; }
+  iframe { flex:1; width:100%; border:0; background:var(--bg); }
 </style>
 </head>
 <body>
@@ -55,6 +54,12 @@
   const db = supabase.createClient('https://yhdqsqnbjqznrjcpoeei.supabase.co', 'sb_publishable_rVeSI1olnmwCet3IIwgMOg_NInzHB0l',
     { auth: { storageKey: 'sb-ntsu-net' } }); // 與請購系統分開保存登入狀態
   const BUCKET = 'ntsu-net';
+  // 報告固定用深色;限定 screen,列印仍是白底
+  const DARK = '<style>@media screen{'
+    + ':root{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--panel2:#273449;--line:#334155;--tx:#e2e8f0;--mu:#94a3b8;--sm:#38bdf8;--mm:#fbbf24;--ok:#34d399;--bad:#f87171;--ac:#6366f1}'
+    + 'nav{background:#0f172aee}header{background:radial-gradient(ellipse at top,#1e2a5a 0,transparent 65%)}'
+    + '.concl p{color:var(--tx)}.node:hover rect,.node.on rect{fill:#0c4a6e}.step:before,.btn{color:#fff}'
+    + '}</style>';
   const $ = id => document.getElementById(id);
   // [儲存區檔名, 報告中引用的檔名, 是否下載]
   const FILES = [
@@ -119,6 +124,7 @@
     // 設定檔不上線
     html = html.replace('href="網路設備設定檔/" target="_blank"', 'title="設定檔含敏感資訊,未提供線上下載"');
     // srcdoc 內的 # 連結會導向外層網址,改為在框架內捲動
+    html += DARK;
     html += '<script>document.addEventListener("click",e=>{const a=e.target.closest(\'a[href^="#"]\');if(!a)return;e.preventDefault();document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({behavior:"smooth"})})<\/script>';
     $('report').srcdoc = html;
     $('appMsg').textContent = '';
